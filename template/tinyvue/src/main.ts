@@ -2,6 +2,7 @@ import { initializeWebMCPPolyfill } from '@mcp-b/webmcp-polyfill';
 import TinySearchBox from '@opentiny/vue-search-box'
 import { Modal } from '@opentiny/vue'
 import { createApp } from 'vue'
+import type { ErrorReporterFn } from '@/types/report-error'
 import globalComponents from '@/components'
 import App from './App.vue'
 import directive from './directive'
@@ -18,30 +19,24 @@ initializeWebMCPPolyfill();
 
 const isDev = import.meta.env.DEV
 
-interface ErrorReporter {
-  captureException: (err: unknown, extra?: Record<string, unknown>) => void
-}
-
-const errorReporter: ErrorReporter = {
-  captureException: (err, extra) => {
-    if (isDev) {
-      console.group('[Error Captured]')
-      console.error('Error:', err)
-      if (extra) {
-        console.error('Extra:', extra)
-      }
-      console.trace()
-      console.groupEnd()
-    } else {
-      console.error('[Production Error]', err, extra)
+const captureException: ErrorReporterFn = (err, extra) => {
+  if (isDev) {
+    console.group('[Error Captured]')
+    console.error('Error:', err)
+    if (extra) {
+      console.error('Extra:', extra)
     }
-  },
+    console.trace()
+    console.groupEnd()
+  } else {
+    console.error('[Production Error]', err, extra)
+  }
 }
 
 const app = createApp(App)
 
 app.config.errorHandler = (err, vm, info) => {
-  errorReporter.captureException(err, {
+  captureException(err, {
     type: 'vue-error',
     info,
     component: vm?.$options?.name || vm?.$type?.name || 'anonymous',
@@ -62,7 +57,7 @@ app.config.warnHandler = (msg, vm, trace) => {
 
 if (!isDev) {
   window.addEventListener('unhandledrejection', (event) => {
-    errorReporter.captureException(event.reason, {
+    captureException(event.reason, {
       type: 'unhandled-promise-rejection',
       url: window.location.href,
     })
@@ -72,7 +67,7 @@ if (!isDev) {
     const shouldIntercept = typeof event.message === 'string'
       && event.message.includes('Cannot destructure property')
 
-    errorReporter.captureException(event.error || event.message, {
+    captureException(event.error || event.message, {
       type: 'global-error',
       message: event.message,
       filename: event.filename,
@@ -90,13 +85,7 @@ if (!isDev) {
   })
 }
 
-declare module 'vue' {
-  interface ComponentCustomProperties {
-    $reportError: ErrorReporter['captureException']
-  }
-}
-
-app.config.globalProperties.$reportError = errorReporter.captureException
+app.config.globalProperties.$reportError = captureException
 
 app.use(router)
 app.use(store)

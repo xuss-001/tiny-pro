@@ -18,8 +18,7 @@ if (VITE_API_BASE_URL) {
   axios.defaults.baseURL = VITE_API_BASE_URL
 }
 
-let isRefreshing = false
-const pendingRequests: Array<() => void> = []
+let isRedirectingToLogin = false
 let networkErrorToastId: string | number | null = null
 const NETWORK_ERROR_COOLDOWN = 3000
 
@@ -105,22 +104,29 @@ axios.interceptors.response.use(
       })
     }
     if (status === 401) {
-      if (!isRefreshing) {
-        isRefreshing = true
+      if (!isRedirectingToLogin) {
+        isRedirectingToLogin = true
         Modal.message({
           message: locale.t('http.error.TokenExpire'),
           status: 'error',
         })
         clearToken()
-        pendingRequests.forEach((cb) => cb())
-        pendingRequests.length = 0
-        router.replace({ name: 'login' }).finally(() => {
-          setTimeout(() => {
-            isRefreshing = false
-          }, 500)
+
+        const removeAfterEach = router.afterEach(() => {
+          isRedirectingToLogin = false
+          removeAfterEach()
+        })
+
+        router.replace({ name: 'login' }).catch(() => {
+          isRedirectingToLogin = false
+          removeAfterEach()
         })
       }
-      return new Promise(() => {})
+      return Promise.reject(
+        Object.assign(error, {
+          __handled401: true,
+        }),
+      )
     }
     if (status === 400) {
       data.message = error.response?.data?.errors?.[0] ?? data.message
