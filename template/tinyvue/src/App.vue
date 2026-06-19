@@ -7,10 +7,12 @@ import GlobalSetting from '@/components/global-setting/index.vue'
 import { tinyProOperatorSkillText } from '@/skills'
 import { sleep } from '@/utils/base-utils'
 import { useTheme } from './hooks/useTheme'
+import { useRoleChangeCheck } from '@/hooks/useRoleChangeCheck'
 import '@opentiny/next-remoter/dist/style.css'
 
 const theme = new TinyThemeTool()
 useTheme(theme)
+useRoleChangeCheck()
 const router = useRouter()
 const design = {
   name: 'x-design', // 设计规范名称

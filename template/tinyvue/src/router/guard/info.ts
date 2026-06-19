@@ -4,8 +4,10 @@ import NProgress from 'nprogress'
 import { getUserInfo } from '@/api/user'
 import { _i18 } from '@/locale'
 import { useUserStore } from '@/store'
+import { useMenuStore } from '@/store/modules/router'
 import { useLocales } from '@/store/modules/locales'
 import { setToken } from '@/utils/auth'
+import { flushRouter } from '@/router/guard/menu'
 
 export default function setupInfoGuard(router: Router) {
   router.beforeEach(async (to, from, next) => {
@@ -47,6 +49,9 @@ export default function setupInfoGuard(router: Router) {
       shouldMerge: false,
     })
 
+    const prevRoleId = userStore.roleId
+    const prevPermissions = [...(userStore.rolePermission ?? [])]
+
     userStore.setInfo(data)
     userStore.setInfo({
       role: data.role[0].name,
@@ -56,6 +61,33 @@ export default function setupInfoGuard(router: Router) {
     userStore.rolePermission = (data.role as unknown as Role[])
       .flatMap(role => role.permission)
       .map(permission => permission.name)
+
+    if (prevRoleId && prevRoleId !== data.role[0].id) {
+      const menuStore = useMenuStore()
+      menuStore.menuList = []
+      await flushRouter(router)
+    } else if (prevPermissions.length > 0) {
+      const newPermissions = (data.role as unknown as Role[])
+        .flatMap(role => role.permission)
+        .map(permission => permission.name)
+      const newSet = new Set(newPermissions)
+      const oldSet = new Set(prevPermissions)
+      let permissionChanged = newSet.size !== oldSet.size
+      if (!permissionChanged) {
+        for (const p of newSet) {
+          if (!oldSet.has(p)) {
+            permissionChanged = true
+            break
+          }
+        }
+      }
+      if (permissionChanged) {
+        const menuStore = useMenuStore()
+        menuStore.menuList = []
+        await flushRouter(router)
+      }
+    }
+
     next()
     NProgress.done()
   })

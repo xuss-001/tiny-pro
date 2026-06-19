@@ -122,3 +122,7 @@ export function updatePwdUser(data: any) {
 export function batchDeleteUsers(emails: string[]) {
   return axios.post(`${import.meta.env.VITE_BASE_API}/user/batch`, emails)
 }
+
+export function checkRoleStatus() {
+  return axios.get<{ changed: boolean }>(`${import.meta.env.VITE_BASE_API}/auth/role-status`)
+}

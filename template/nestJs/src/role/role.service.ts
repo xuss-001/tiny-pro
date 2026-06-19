@@ -8,6 +8,7 @@ import { convertToTree } from '../menu/menu.service';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import { I18nTranslations } from '../.generate/i18n.generated';
 import { paginate } from 'nestjs-typeorm-paginate';
+import { UserService } from '../user/user.service';
 
 @Injectable()
 export class RoleService {
@@ -20,7 +21,8 @@ export class RoleService {
     private readonly menu: Repository<Menu>,
     @InjectRepository(User)
     private readonly user: Repository<User>,
-    private readonly i18n: I18nService<I18nTranslations>
+    private readonly i18n: I18nService<I18nTranslations>,
+    private readonly userService: UserService,
   ) {}
   async create(createRoleDto: CreateRoleDto, isInit: boolean) {
     const { name, permissionIds = [], menuIds = [] } = createRoleDto;
@@ -133,7 +135,9 @@ export class RoleService {
     if (data.menuIds) {
       role.menus = menus;
     }
-    return this.role.save(role);
+    const saved = await this.role.save(role);
+    await this.userService.markRoleChangedByRoleId(data.id);
+    return saved;
   }
   async delete(id: number) {
     const role = await this.role.find({

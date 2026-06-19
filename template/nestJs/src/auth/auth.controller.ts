@@ -8,12 +8,14 @@ import { Public } from '../public/public.decorator';
 import { AuthGuard } from './auth.guard';
 import { RefreshToken } from './dto/refresh-token.dto';
 import { ApiCreatedResponse, ApiOperation } from '@nestjs/swagger';
-import { ApiToken, TokenPair } from './entity/token';
+import { ApiToken, AccessTokenPayload, TokenPair } from './entity/token';
+import { UserService } from '../user/user.service';
 
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
+    private readonly userService: UserService,
   ) {}
 
   @ApiOperation({
@@ -75,5 +77,16 @@ export class AuthController {
   @UseGuards(AuthGuard)
   async revokeApiToken(@Body() body: RevokeApiTokenDto) {
     return this.authService.revokeApiToken(body.email, body.tokenId);
+  }
+
+  @ApiOperation({
+    summary: '检查当前用户角色是否发生变更',
+    description: '前端定期调用此接口，当角色变更时自动刷新权限和菜单'
+  })
+  @Get('role-status')
+  async checkRoleStatus(@Req() req: Request & { user: AccessTokenPayload }) {
+    const uid = req.user.id;
+    const changed = await this.userService.checkAndClearRoleChanged(uid);
+    return { changed };
   }
 }

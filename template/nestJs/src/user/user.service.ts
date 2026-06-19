@@ -13,6 +13,7 @@ import { paginate } from 'nestjs-typeorm-paginate';
 import * as process from 'process';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import { I18nTranslations } from '../.generate/i18n.generated';
+import { RedisService } from '../../libs/redis/redis.service';
 
 @Injectable()
 export class UserService {
@@ -22,7 +23,8 @@ export class UserService {
     @InjectRepository(Role)
     private roleRep: Repository<Role>,
     private readonly authService: AuthService,
-    private readonly i18n: I18nService<I18nTranslations>
+    private readonly i18n: I18nService<I18nTranslations>,
+    private readonly redisService: RedisService,
   ) {}
 
   async create(createUserDto: CreateUserDto, isInit: boolean) {
@@ -373,7 +375,7 @@ export class UserService {
 
     const newProfile = await this.userRep.save(user);
     if (userRoles !== (roleIds || []).join('')) {
-      await this.authService.kickOut(user.id);
+      await this.markRoleChanged(user.id);
     }
     return newProfile;
   }
@@ -385,10 +387,35 @@ export class UserService {
       const result = await this.deleteUser(email);
       results.push(result)
     } catch (error) {
-      // 可以根据需求处理错误，这里简单记录
       console.error(`删除用户 ${email} 时出错:`, error);
     }
    }
    return results
+  }
+
+  async markRoleChanged(uid: number): Promise<void> {
+    const redis = this.redisService.getRedis();
+    await redis.set(`role:changed:${uid}`, '1', 'EX', 300);
+  }
+
+  async checkAndClearRoleChanged(uid: number): Promise<boolean> {
+    const redis = this.redisService.getRedis();
+    const key = `role:changed:${uid}`;
+    const exists = await redis.exists(key);
+    if (exists) {
+      await redis.del(key);
+      return true;
+    }
+    return false;
+  }
+
+  async markRoleChangedByRoleId(roleId: number): Promise<void> {
+    const users = await this.userRep.find({
+      where: { role: { id: roleId } },
+      relations: ['role'],
+    });
+    for (const user of users) {
+      await this.markRoleChanged(user.id);
+    }
   }
 }

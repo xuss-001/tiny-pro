@@ -39,7 +39,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       }),
       global: true,
     }),
-    UserModule
+    UserModule,
+    RedisModule,
   ],
 })
 export class AuthModule {}
