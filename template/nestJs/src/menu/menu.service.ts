@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Menu, Role, User } from '@app/models';
 import { Repository } from 'typeorm';
@@ -68,6 +68,7 @@ export const convertToTree = (
 
 @Injectable()
 export class MenuService {
+  private readonly logger = new Logger(MenuService.name);
   private menuId: number[] = [];
   constructor(
     @InjectRepository(User)
@@ -177,6 +178,23 @@ export class MenuService {
         .from(joinTableName)
         .where(`${inverseJoinColumnName} = :id`, { id })
         .execute();
+    } else {
+      this.logger.warn(
+        `Failed to resolve role_menu join table from metadata, falling back to relation-based cleanup for menu id: ${id}`
+      );
+      const rolesWithMenu = await this.role
+        .createQueryBuilder('role')
+        .leftJoinAndSelect('role.menus', 'menus')
+        .where('menus.id = :id', { id })
+        .getMany();
+
+      if (rolesWithMenu.length > 0) {
+        await this.role
+          .createQueryBuilder()
+          .relation(Role, 'menus')
+          .of(rolesWithMenu)
+          .remove(id);
+      }
     }
 
     const allMenu = await this.menu.find();
