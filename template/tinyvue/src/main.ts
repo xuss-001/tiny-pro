@@ -1,5 +1,6 @@
 import { initializeWebMCPPolyfill } from '@mcp-b/webmcp-polyfill';
 import TinySearchBox from '@opentiny/vue-search-box'
+import { Modal } from '@opentiny/vue'
 import { createApp } from 'vue'
 import globalComponents from '@/components'
 import App from './App.vue'
@@ -16,6 +17,26 @@ import '@opentiny/icons/style/all.css'
 initializeWebMCPPolyfill();
 
 const app = createApp(App)
+
+app.config.errorHandler = (err, vm, info) => {
+  console.error('[Vue Error Handler]', err, info)
+}
+
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('[Unhandled Promise Rejection]', event.reason)
+  event.preventDefault()
+})
+
+window.addEventListener('error', (event) => {
+  console.error('[Global Error]', event.error || event.message)
+  if (event.message?.includes('Cannot destructure property')) {
+    event.preventDefault()
+    Modal.message({
+      message: '系统发生异常，请刷新页面重试',
+      status: 'error',
+    })
+  }
+})
 
 app.use(router)
 app.use(store)

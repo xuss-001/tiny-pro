@@ -54,8 +54,31 @@ axios.interceptors.response.use(
     return res
   },
   (error) => {
-    const { status, data } = error.response
-    if (status === 403 && error.config.method.toLowerCase() === 'get') {
+    let status: number | undefined
+    let data: any = {}
+    let messageKey = 'http.error.Unknown'
+
+    if (error.response) {
+      status = error.response.status
+      data = error.response.data || {}
+    } else if (error.request) {
+      if (error.code === 'ECONNABORTED') {
+        messageKey = 'http.error.Timeout'
+      } else if (
+        error.message === 'Network Error' ||
+        error.code === 'ERR_NETWORK' ||
+        !navigator.onLine
+      ) {
+        messageKey = 'http.error.NetworkError'
+      } else {
+        messageKey = 'http.error.ServerUnavailable'
+      }
+      data.message = locale.t(messageKey)
+    } else {
+      data.message = error.message || locale.t(messageKey)
+    }
+
+    if (status === 403 && error.config?.method?.toLowerCase() === 'get') {
       Modal.message({
         message: data.message,
         status: 'error',
@@ -70,7 +93,14 @@ axios.interceptors.response.use(
       router.replace({ name: 'login' })
     }
     if (status === 400) {
-      data.message = error.response.data.errors?.[0] ?? data.message
+      data.message = error.response?.data?.errors?.[0] ?? data.message
+    }
+
+    if (!error.response) {
+      Modal.message({
+        message: data.message || locale.t(messageKey),
+        status: 'error',
+      })
     }
 
     return Promise.reject(error)

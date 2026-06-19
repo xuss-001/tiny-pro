@@ -16,12 +16,22 @@ export default function useRequest<T>(
 ) {
   const { loading, setLoading } = useLoading(isLoading)
   const response = ref<T>(defaultValue)
+  const error = ref<Error | null>(null)
+  const errorMessage = ref<string>('')
   api()
     .then((res) => {
       response.value = res.data as unknown as UnwrapRef<T>
     })
+    .catch((err) => {
+      error.value = err
+      if (err?.response?.data?.message) {
+        errorMessage.value = err.response.data.message
+      } else if (err?.message) {
+        errorMessage.value = err.message
+      }
+    })
     .finally(() => {
       setLoading(false)
     })
-  return { loading, response }
+  return { loading, response, error, errorMessage }
 }
