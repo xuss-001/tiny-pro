@@ -166,12 +166,19 @@ export class MenuService {
       );
     }
 
-    await this.role
-      .createQueryBuilder()
-      .delete()
-      .from('role_menu')
-      .where('menu_id = :id', { id })
-      .execute();
+    const rolesWithMenu = await this.role
+      .createQueryBuilder('role')
+      .leftJoinAndSelect('role.menus', 'menus')
+      .where('menus.id = :id', { id })
+      .getMany();
+
+    if (rolesWithMenu.length > 0) {
+      await this.role
+        .createQueryBuilder()
+        .relation(Role, 'menus')
+        .of(rolesWithMenu)
+        .remove(id);
+    }
 
     const allMenu = await this.menu.find();
     for (const tmp of allMenu) {
