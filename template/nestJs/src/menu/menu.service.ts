@@ -1,6 +1,6 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Menu, User } from '@app/models';
+import { Menu, Role, User } from '@app/models';
 import { Repository } from 'typeorm';
 import { CreateMenuDto } from './dto/create-menu.dto';
 import { UpdateMenuDto } from './dto/update-menu.dto';
@@ -74,6 +74,8 @@ export class MenuService {
     private user: Repository<User>,
     @InjectRepository(Menu)
     private menu: Repository<Menu>,
+    @InjectRepository(Role)
+    private role: Repository<Role>,
     private readonly i18n: I18nService<I18nTranslations>
   ) {}
   async findRoleMenu(email: string) {
@@ -86,7 +88,7 @@ export class MenuService {
       })
       .orderBy('menus.order', 'ASC')
       .getOne();
-    const menus = userInfo.role.flatMap((role) => role.menus);
+    const menus = userInfo.role.flatMap((role) => role.menus).filter((menu) => menu !== null && menu !== undefined);
     const maps: MenuMap = {};
     menus.forEach((menu) => {
       maps[menu.id] = menu;
@@ -150,11 +152,27 @@ export class MenuService {
     return true;
   }
   async deleteMenu(id: number, parentId: number) {
-    const menu = this.menu.findOne({
+    const menu = await this.menu.findOne({
       where: {
         id: id,
       },
     });
+    if (!menu) {
+      throw new HttpException(
+        this.i18n.t('exception.menu.notExists', {
+          lang: I18nContext.current().lang,
+        }),
+        HttpStatus.NOT_FOUND
+      );
+    }
+
+    await this.role
+      .createQueryBuilder()
+      .delete()
+      .from('role_menu')
+      .where('menu_id = :id', { id })
+      .execute();
+
     const allMenu = await this.menu.find();
     for (const tmp of allMenu) {
       if (Number(tmp.parentId) === Number(id)) {
@@ -166,6 +184,6 @@ export class MenuService {
         await this.updateMenu(tmp);
       }
     }
-    return this.menu.remove(await menu);
+    return this.menu.remove(menu);
   }
 }

@@ -36,7 +36,9 @@ export class Role {
     description: '角色所拥有的菜单',
     type: [Menu]
   })
-  @ManyToMany(() => Menu)
+  @ManyToMany(() => Menu, {
+    onDelete: 'CASCADE',
+  })
   @JoinTable({ name: 'role_menu' })
   menus: Menu[];
 }
