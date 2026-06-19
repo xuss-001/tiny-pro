@@ -61,6 +61,11 @@ export async function flushRouter(router: Router) {
   routes.forEach((route) => {
     router.addRoute('root', route)
   })
+  router.addRoute({
+    path: `${import.meta.env.VITE_CONTEXT}:pathMatch(.*)*`,
+    name: 'notFound',
+    component: () => import('@/views/not-found/index.vue'),
+  })
 }
 
 export function toRoutes(menus: ITreeNodeData[]) {
@@ -97,14 +102,12 @@ export function toRoutes(menus: ITreeNodeData[]) {
 }
 
 export function setupMenuGuard(router: Router) {
-  let has404 = false
   router.beforeEach(async (to, from, next) => {
     if (to.name?.toString().toLowerCase() === 'login') {
       next()
       return
     }
-    if (!has404) {
-      has404 = true
+    if (!router.hasRoute('notFound')) {
       router.addRoute({
         path: `${import.meta.env.VITE_CONTEXT}:pathMatch(.*)*`,
         name: 'notFound',

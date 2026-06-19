@@ -1,9 +1,8 @@
 import { Modal } from '@opentiny/vue'
-import { onBeforeUnmount, onMounted } from 'vue'
+import { watch } from 'vue'
 import { checkRoleStatus, getUserInfo } from '@/api/user'
 import { useMenuStore } from '@/store/modules/router'
 import useUserStore from '@/store/modules/user'
-import { isLogin } from '@/utils/auth'
 import type { Role } from '@/store/modules/user/types'
 import { flushRouter } from '@/router/guard/menu'
 
@@ -11,9 +10,29 @@ const CHECK_INTERVAL = 30_000
 
 export function useRoleChangeCheck() {
   let timer: ReturnType<typeof setInterval> | null = null
+  const userStore = useUserStore()
+
+  function isRouteAccessible(router: any, routeName: string | symbol | undefined): boolean {
+    if (!routeName || typeof routeName !== 'string') return false
+    if (routeName === 'notFound') return false
+    return router.hasRoute(routeName)
+  }
+
+  async function redirectToSafeRoute(router: any) {
+    const currentRoute = router.currentRoute.value
+    if (isRouteAccessible(router, currentRoute.name)) return
+    const menuStore = useMenuStore()
+    if (menuStore.flatMenuList.length > 0) {
+      const firstMenu = menuStore.flatMenuList.find((m: any) => m.url)
+      if (firstMenu) {
+        router.replace(firstMenu.url)
+        return
+      }
+    }
+    router.replace({ name: 'login' })
+  }
 
   async function handleRoleChange() {
-    const userStore = useUserStore()
     const menuStore = useMenuStore()
 
     try {
@@ -42,6 +61,7 @@ export function useRoleChangeCheck() {
       menuStore.menuList = []
       const router = (await import('@/router')).default
       await flushRouter(router)
+      await redirectToSafeRoute(router)
 
       Modal.message({
         message: '您的角色权限已更新，菜单已刷新',
@@ -64,7 +84,7 @@ export function useRoleChangeCheck() {
   }
 
   async function poll() {
-    if (!isLogin()) return
+    if (!userStore.accessToken) return
     try {
       const { data } = await checkRoleStatus()
       if (data?.changed) {
@@ -87,13 +107,17 @@ export function useRoleChangeCheck() {
     }
   }
 
-  onMounted(() => {
-    start()
-  })
-
-  onBeforeUnmount(() => {
-    stop()
-  })
+  watch(
+    () => userStore.accessToken,
+    (token) => {
+      if (token) {
+        start()
+      } else {
+        stop()
+      }
+    },
+    { immediate: true }
+  )
 
   return { start, stop }
 }

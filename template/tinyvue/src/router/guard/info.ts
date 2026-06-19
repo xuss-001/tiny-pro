@@ -9,6 +9,11 @@ import { useLocales } from '@/store/modules/locales'
 import { setToken } from '@/utils/auth'
 import { flushRouter } from '@/router/guard/menu'
 
+function findFirstAccessiblePath(menuStore: ReturnType<typeof useMenuStore>): string | null {
+  const first = menuStore.flatMenuList.find((m: any) => m.url)
+  return first?.url ?? null
+}
+
 export default function setupInfoGuard(router: Router) {
   router.beforeEach(async (to, from, next) => {
     NProgress.start()
@@ -62,17 +67,15 @@ export default function setupInfoGuard(router: Router) {
       .flatMap(role => role.permission)
       .map(permission => permission.name)
 
-    if (prevRoleId && prevRoleId !== data.role[0].id) {
-      const menuStore = useMenuStore()
-      menuStore.menuList = []
-      await flushRouter(router)
-    } else if (prevPermissions.length > 0) {
+    const roleChanged = prevRoleId && prevRoleId !== data.role[0].id
+    let permissionChanged = false
+    if (!roleChanged && prevPermissions.length > 0) {
       const newPermissions = (data.role as unknown as Role[])
         .flatMap(role => role.permission)
         .map(permission => permission.name)
       const newSet = new Set(newPermissions)
       const oldSet = new Set(prevPermissions)
-      let permissionChanged = newSet.size !== oldSet.size
+      permissionChanged = newSet.size !== oldSet.size
       if (!permissionChanged) {
         for (const p of newSet) {
           if (!oldSet.has(p)) {
@@ -81,11 +84,27 @@ export default function setupInfoGuard(router: Router) {
           }
         }
       }
-      if (permissionChanged) {
-        const menuStore = useMenuStore()
-        menuStore.menuList = []
-        await flushRouter(router)
+    }
+
+    if (roleChanged || permissionChanged) {
+      const menuStore = useMenuStore()
+      menuStore.menuList = []
+      await flushRouter(router)
+
+      if (typeof to.name === 'string' && to.name !== 'notFound' && !router.hasRoute(to.name)) {
+        const safePath = findFirstAccessiblePath(menuStore)
+        if (safePath) {
+          next({ path: safePath, replace: true })
+        } else {
+          next({ name: 'login', replace: true })
+        }
+        NProgress.done()
+        return
       }
+
+      next({ ...to, replace: true })
+      NProgress.done()
+      return
     }
 
     next()
