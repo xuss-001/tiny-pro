@@ -88,7 +88,7 @@ export class MenuService {
       })
       .orderBy('menus.order', 'ASC')
       .getOne();
-    const menus = userInfo.role.flatMap((role) => role.menus).filter((menu) => menu !== null && menu !== undefined);
+    const menus = userInfo.role.flatMap((role) => role.menus);
     const maps: MenuMap = {};
     menus.forEach((menu) => {
       maps[menu.id] = menu;
@@ -166,18 +166,17 @@ export class MenuService {
       );
     }
 
-    const rolesWithMenu = await this.role
-      .createQueryBuilder('role')
-      .leftJoinAndSelect('role.menus', 'menus')
-      .where('menus.id = :id', { id })
-      .getMany();
-
-    if (rolesWithMenu.length > 0) {
+    const roleMetadata = this.role.metadata;
+    const menusRelation = roleMetadata.findRelationWithPropertyPath('menus');
+    if (menusRelation && menusRelation.isManyToMany) {
+      const joinTableName = menusRelation.joinTableName;
+      const inverseJoinColumnName = menusRelation.inverseJoinColumnNames[0];
       await this.role
         .createQueryBuilder()
-        .relation(Role, 'menus')
-        .of(rolesWithMenu)
-        .remove(id);
+        .delete()
+        .from(joinTableName)
+        .where(`${inverseJoinColumnName} = :id`, { id })
+        .execute();
     }
 
     const allMenu = await this.menu.find();
