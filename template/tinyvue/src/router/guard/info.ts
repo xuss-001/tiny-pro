@@ -1,6 +1,8 @@
 import type { LocationQueryRaw, Router } from 'vue-router'
 import type { Role } from '@/store/modules/user/types'
+import { isAxiosError } from 'axios'
 import NProgress from 'nprogress'
+import { Modal } from '@opentiny/vue'
 import { getUserInfo } from '@/api/user'
 import { _i18 } from '@/locale'
 import { useUserStore } from '@/store'
@@ -12,6 +14,12 @@ import { flushRouter } from '@/router/guard/menu'
 function findFirstAccessiblePath(menuStore: ReturnType<typeof useMenuStore>): string | null {
   const first = menuStore.flatMenuList.find((m: any) => m.url)
   return first?.url ?? null
+}
+
+function isAuthError(err: unknown): boolean {
+  if (!isAxiosError(err)) return false
+  const status = err.response?.status
+  return status === 401 || status === 403
 }
 
 export default function setupInfoGuard(router: Router) {
@@ -29,8 +37,22 @@ export default function setupInfoGuard(router: Router) {
     try {
       const res = await getUserInfo()
       data = res.data
-    } catch {
-      data = null
+    } catch (err) {
+      if (isAuthError(err)) {
+        next({
+          name: 'login',
+          query: {
+            redirect: to.name,
+            ...to.query,
+          } as LocationQueryRaw,
+        })
+        setToken('')
+        NProgress.done()
+        return
+      }
+      next()
+      NProgress.done()
+      return
     }
 
     if (!data) {
@@ -96,6 +118,13 @@ export default function setupInfoGuard(router: Router) {
 
     if (roleChanged || permissionChanged) {
       const menuStore = useMenuStore()
+
+      Modal.message({
+        message: '角色权限已变更，正在刷新菜单…',
+        status: 'info',
+        duration: 5000,
+      })
+
       menuStore.menuList = []
       await flushRouter(router)
 

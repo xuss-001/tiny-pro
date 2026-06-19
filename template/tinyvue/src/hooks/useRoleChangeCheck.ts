@@ -1,4 +1,5 @@
 import { Modal } from '@opentiny/vue'
+import { isAxiosError } from 'axios'
 import { watch } from 'vue'
 import { checkRoleStatus, getUserInfo } from '@/api/user'
 import { useMenuStore } from '@/store/modules/router'
@@ -7,9 +8,12 @@ import type { Role } from '@/store/modules/user/types'
 import { flushRouter } from '@/router/guard/menu'
 
 const CHECK_INTERVAL = 30_000
+const MAX_CONSECUTIVE_ERRORS = 3
 
 export function useRoleChangeCheck() {
   let timer: ReturnType<typeof setInterval> | null = null
+  let consecutiveErrors = 0
+  let hasShownNetworkWarning = false
   const userStore = useUserStore()
 
   function isRouteAccessible(router: any, routeName: string | symbol | undefined): boolean {
@@ -36,6 +40,12 @@ export function useRoleChangeCheck() {
     const menuStore = useMenuStore()
 
     try {
+      Modal.message({
+        message: '检测到角色权限变更，正在刷新…',
+        status: 'info',
+        duration: 5000,
+      })
+
       const { data } = await getUserInfo()
       if (!data || !data.role || !data.role.length) return
 
@@ -64,11 +74,14 @@ export function useRoleChangeCheck() {
       await redirectToSafeRoute(router)
 
       Modal.message({
-        message: '您的角色权限已更新，菜单已刷新',
-        status: 'info',
+        message: '角色权限已更新，菜单已刷新',
+        status: 'success',
       })
     } catch {
-      // ignore
+      Modal.message({
+        message: '角色权限刷新失败，请稍后手动刷新页面',
+        status: 'warning',
+      })
     }
   }
 
@@ -87,16 +100,31 @@ export function useRoleChangeCheck() {
     if (!userStore.accessToken) return
     try {
       const { data } = await checkRoleStatus()
+      consecutiveErrors = 0
+      hasShownNetworkWarning = false
       if (data?.changed) {
         await handleRoleChange()
       }
-    } catch {
-      // ignore - e.g. 401 when token expired
+    } catch (err) {
+      if (isAxiosError(err) && (err.response?.status === 401 || err.response?.status === 403)) {
+        stop()
+        return
+      }
+      consecutiveErrors += 1
+      if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS && !hasShownNetworkWarning) {
+        hasShownNetworkWarning = true
+        Modal.message({
+          message: '角色变更检测连接异常，请检查网络连接',
+          status: 'warning',
+        })
+      }
     }
   }
 
   function start() {
     if (timer) return
+    consecutiveErrors = 0
+    hasShownNetworkWarning = false
     timer = setInterval(poll, CHECK_INTERVAL)
   }
 
