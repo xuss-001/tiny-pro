@@ -89,7 +89,10 @@ export function getAllUser(page?: number, limit?: number, filter?: FilterType) {
 
 // 获取单个用户
 export function getUserInfo(email?: string) {
-  return axios.get<UserInfo>(`${import.meta.env.VITE_BASE_API}/user/info/${email ?? ''}`)
+  const url = email
+    ? `${import.meta.env.VITE_BASE_API}/user/info/${email}`
+    : `${import.meta.env.VITE_BASE_API}/user/info`
+  return axios.get<UserInfo>(url)
 }
 
 export function deleteUser(email: string) {

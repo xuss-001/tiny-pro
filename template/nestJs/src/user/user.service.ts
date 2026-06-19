@@ -410,10 +410,11 @@ export class UserService {
   }
 
   async markRoleChangedByRoleId(roleId: number): Promise<void> {
-    const users = await this.userRep.find({
-      where: { role: { id: roleId } },
-      relations: ['role'],
-    });
+    const users = await this.userRep
+      .createQueryBuilder('user')
+      .leftJoin('user.role', 'role')
+      .where('role.id = :roleId', { roleId })
+      .getMany();
     for (const user of users) {
       await this.markRoleChanged(user.id);
     }

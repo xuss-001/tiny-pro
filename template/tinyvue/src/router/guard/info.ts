@@ -24,7 +24,15 @@ export default function setupInfoGuard(router: Router) {
     }
     const userStore = useUserStore()
     const localesStore = useLocales()
-    const { data } = (await getUserInfo()) ?? { data: null }
+
+    let data = null
+    try {
+      const res = await getUserInfo()
+      data = res.data
+    } catch {
+      data = null
+    }
+
     if (!data) {
       next({
         name: 'login',
