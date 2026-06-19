@@ -11,11 +11,30 @@ export interface HttpResponse<T = unknown> {
   data: T
 }
 
-const { VITE_API_BASE_URL, VITE_BASE_API, VITE_MOCK_IGNORE } = import.meta
-  .env || { VITE_BASE_API: '', VITE_MOCK_IGNORE: '' }
+const { VITE_API_BASE_URL, VITE_BASE_API, VITE_MOCK_IGNORE, DEV } = import.meta
+  .env || { VITE_BASE_API: '', VITE_MOCK_IGNORE: '', DEV: false }
 
 if (VITE_API_BASE_URL) {
   axios.defaults.baseURL = VITE_API_BASE_URL
+}
+
+let isRefreshing = false
+const pendingRequests: Array<() => void> = []
+let networkErrorToastId: string | number | null = null
+const NETWORK_ERROR_COOLDOWN = 3000
+
+const showNetworkError = (message: string) => {
+  if (networkErrorToastId) {
+    return
+  }
+  const result = Modal.message({
+    message,
+    status: 'error',
+  })
+  networkErrorToastId = result?.id || Date.now()
+  setTimeout(() => {
+    networkErrorToastId = null
+  }, NETWORK_ERROR_COOLDOWN)
 }
 
 const ignoreMockApiList = VITE_MOCK_IGNORE?.split(',') || []
@@ -40,7 +59,9 @@ axios.interceptors.request.use(
     return config
   },
   (error) => {
-    // do something
+    if (DEV) {
+      console.error('[Request Error]', error)
+    }
     return Promise.reject(error)
   },
 )
@@ -62,12 +83,11 @@ axios.interceptors.response.use(
       status = error.response.status
       data = error.response.data || {}
     } else if (error.request) {
-      if (error.code === 'ECONNABORTED') {
+      if (error.code === 'ECONNABORTED' && error.message?.includes('timeout')) {
         messageKey = 'http.error.Timeout'
       } else if (
         error.message === 'Network Error' ||
-        error.code === 'ERR_NETWORK' ||
-        !navigator.onLine
+        error.code === 'ERR_NETWORK'
       ) {
         messageKey = 'http.error.NetworkError'
       } else {
@@ -85,21 +105,37 @@ axios.interceptors.response.use(
       })
     }
     if (status === 401) {
-      Modal.message({
-        message: locale.t('http.error.TokenExpire'),
-        status: 'error',
-      })
-      clearToken()
-      router.replace({ name: 'login' })
+      if (!isRefreshing) {
+        isRefreshing = true
+        Modal.message({
+          message: locale.t('http.error.TokenExpire'),
+          status: 'error',
+        })
+        clearToken()
+        pendingRequests.forEach((cb) => cb())
+        pendingRequests.length = 0
+        router.replace({ name: 'login' }).finally(() => {
+          setTimeout(() => {
+            isRefreshing = false
+          }, 500)
+        })
+      }
+      return new Promise(() => {})
     }
     if (status === 400) {
       data.message = error.response?.data?.errors?.[0] ?? data.message
     }
 
     if (!error.response) {
-      Modal.message({
-        message: data.message || locale.t(messageKey),
-        status: 'error',
+      showNetworkError(data.message || locale.t(messageKey))
+    }
+
+    if (DEV) {
+      console.error('[Response Error]', {
+        url: error.config?.url,
+        status,
+        code: error.code,
+        message: data.message || error.message,
       })
     }
 
